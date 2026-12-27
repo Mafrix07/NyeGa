@@ -5,6 +5,7 @@
   "main": "nyega-web/index.html",
   "scripts": {
     "start": "npx serve nyega-web -l 3000",
+    "test": "node tests/keyword_extraction_test.js && node tests/caisse_logic_test.js && node tests/app_regression_test.js",
     "audit": "npm audit --audit-level=high",
     "audit:fix": "npm audit fix",
     "test:rls": "echo 'Exécutez tests/rls_isolation_test.sql dans la console SQL Supabase'"

@@ -681,6 +681,25 @@
       }
     },
 
+    // Le solde est contrôlé côté serveur, sous verrou, par withdraw_from_caisse()
+    withdrawFromCaisse: async function(amount, note) {
+      if (!this.isLive()) {
+        throw new Error('Caisse indisponible, réessaie');
+      }
+      const { data, error } = await client.rpc('withdraw_from_caisse', {
+        p_amount: amount,
+        p_note: note || null
+      });
+      if (error) {
+        console.error('Erreur RPC withdraw_from_caisse:', error.message);
+        const msg = error.message || '';
+        if (msg.includes('Solde insuffisant')) throw new Error('Ton solde est insuffisant pour ce retrait.');
+        if (msg.includes('Montant invalide')) throw new Error('Saisis un montant valide en FCFA.');
+        throw new Error('Retrait non confirmé. Vérifie ton solde avant de réessayer.');
+      }
+      return Number(data) || 0;
+    },
+
     getCaisseMovements: async function() {
       if (!this.isLive()) {
         throw new Error('Caisse indisponible, réessaie');

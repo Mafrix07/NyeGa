@@ -5,7 +5,8 @@
 document.addEventListener('DOMContentLoaded', async function() {
   // Détection du retour d'un lien de réinitialisation de mot de passe Supabase
   const hash = window.location.hash || '';
-  if (hash.includes('type=recovery') || hash.includes('access_token=') || hash.includes('reset-password')) {
+  // (un lien de confirmation d'inscription contient aussi access_token=, d'où le test sur type=recovery)
+  if (hash.includes('type=recovery') || hash.includes('reset-password')) {
     switchAuthTab('new-password');
     return;
   }

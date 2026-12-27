@@ -272,7 +272,7 @@ BEGIN
     RETURN jsonb_build_object('limited', FALSE, 'count', v_count, 'reset_at', v_record.reset_at);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
-REVOKE EXECUTE ON FUNCTION public.check_and_increment_rate_limit(UUID, INT, INTERVAL) FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.check_and_increment_rate_limit(UUID, INT, INTERVAL) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_and_increment_rate_limit(UUID, INT, INTERVAL) TO service_role;
 
 -- Index pour category_rules
@@ -281,18 +281,32 @@ CREATE INDEX IF NOT EXISTS idx_category_rules_user_keyword
 
 -- Fonction de suppression complète et conforme du compte utilisateur (Loi 2019-014 - Droit à l'effacement)
 CREATE OR REPLACE FUNCTION public.delete_user_account()
-RETURNS void AS $$
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_user_id UUID := auth.uid();
 BEGIN
-    DELETE FROM public.caisse_movements WHERE user_id = auth.uid();
-    DELETE FROM public.expenses WHERE user_id = auth.uid();
-    DELETE FROM public.budgets WHERE user_id = auth.uid();
-    DELETE FROM public.category_rules WHERE user_id = auth.uid();
-    DELETE FROM public.rate_limits WHERE user_id = auth.uid();
-    DELETE FROM public.profiles WHERE id = auth.uid();
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+    IF v_user_id IS NULL THEN
+        RAISE EXCEPTION 'Authentification requise';
+    END IF;
 
-REVOKE EXECUTE ON FUNCTION public.delete_user_account() FROM anon;
+    DELETE FROM public.caisse_movements WHERE user_id = v_user_id;
+    DELETE FROM public.expenses WHERE user_id = v_user_id;
+    DELETE FROM public.budgets WHERE user_id = v_user_id;
+    DELETE FROM public.category_rules WHERE user_id = v_user_id;
+    DELETE FROM public.categories WHERE user_id = v_user_id;
+    DELETE FROM public.rate_limits WHERE user_id = v_user_id;
+    DELETE FROM public.profiles WHERE id = v_user_id;
+
+    -- Compte de connexion : identités et sessions suivent par cascade
+    DELETE FROM auth.users WHERE id = v_user_id;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.delete_user_account() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.delete_user_account() TO authenticated;
 
 -- ====================================================================
