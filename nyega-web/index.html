@@ -358,6 +358,14 @@
          ÉCRAN 5 : ANALYSE & RÉPARTITION
          ======================================================== -->
     <section id="screen-analyse" class="ny-screen">
+      <div class="ny-card" id="cardPace" style="display:none;">
+        <div class="ny-card-header">
+          <h2 class="ny-card-title"><i class="fa fa-line-chart"></i> Mon rythme</h2>
+        </div>
+        <p class="small text-muted mb-0" id="chartPaceCaption"></p>
+        <div class="ny-chart-wrapper"><canvas id="chartPace" role="img" aria-label="Dépenses cumulées comparées au rythme idéal"></canvas></div>
+      </div>
+
       <div class="ny-card">
         <div class="ny-card-header">
           <h2 class="ny-card-title"><i class="fa fa-pie-chart"></i> Répartition par Catégorie</h2>
@@ -408,6 +416,30 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="ny-card" id="cardCategoryCharts" style="display:none;">
+        <div class="ny-card-header">
+          <h2 class="ny-card-title"><i class="fa fa-th-large"></i> Mes budgets par catégorie</h2>
+        </div>
+        <p class="small text-muted mb-3">Courbe : ce que tu as dépensé. Pointillés : ton budget pour la catégorie.</p>
+        <div id="categoryChartsGrid" class="ny-mini-charts"></div>
+      </div>
+
+      <div class="ny-card" id="cardDaily" style="display:none;">
+        <div class="ny-card-header">
+          <h2 class="ny-card-title"><i class="fa fa-bar-chart"></i> Mes jours</h2>
+        </div>
+        <p class="small text-muted mb-0" id="chartDailyCaption"></p>
+        <div class="ny-chart-wrapper"><canvas id="chartDaily" role="img" aria-label="Dépenses par jour sur la période"></canvas></div>
+      </div>
+
+      <div class="ny-card" id="cardPeriods" style="display:none;">
+        <div class="ny-card-header">
+          <h2 class="ny-card-title"><i class="fa fa-calendar"></i> Mes périodes</h2>
+        </div>
+        <p class="small text-muted mb-0" id="chartPeriodsCaption"></p>
+        <div class="ny-chart-wrapper"><canvas id="chartPeriods" role="img" aria-label="Budget et dépenses des dernières périodes"></canvas></div>
       </div>
     </section>
 
@@ -687,6 +719,7 @@
   <script src="js/config.js"></script>
   <script src="js/local-dictionary.js"></script>
   <script src="js/budget-split.js"></script>
+  <script src="js/chart-data.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/app.js"></script>
 </body>
