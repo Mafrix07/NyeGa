@@ -1958,3 +1958,23 @@ label[for] {
     max-width: 860px;
   }
 }
+
+/* Budget par catégorie */
+.ny-cat-budget { padding: 8px 0; font-size: 13px; }
+.ny-cat-budget-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ny-cat-budget-track {
+  height: 8px;
+  margin: 6px 0 4px;
+  background: #E2E8F0;
+  border-radius: var(--ny-radius-full);
+  overflow: hidden;
+}
+.ny-split-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ny-split-row label { margin: 0; font-size: 14px; }
+.ny-split-row .ny-form-control { width: 140px; flex-shrink: 0; text-align: right; }
+
+/* Un petit graphique par catégorie de budget */
+.ny-mini-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.ny-mini-chart { min-width: 0; padding: 12px; border: 1px solid var(--ny-outline); border-radius: var(--ny-radius); }
+.ny-mini-chart-canvas { position: relative; height: 90px; margin: 8px 0 4px; }
+@media (max-width: 575px) { .ny-mini-charts { grid-template-columns: 1fr 1fr; gap: 8px; } .ny-mini-chart { padding: 10px; } }

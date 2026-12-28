@@ -8,12 +8,14 @@ const vm = require('vm');
 
 const JS_DIR = path.join(__dirname, '../nyega-web/js');
 const dict = require(path.join(JS_DIR, 'local-dictionary.js'));
+const split = require(path.join(JS_DIR, 'budget-split.js'));
+const NyegaChartData = require(path.join(JS_DIR, 'chart-data.js'));
 
 const DAY = 86400000;
 const isoDay = offset => new Date(Date.now() + offset * DAY).toISOString().split('T')[0];
 const UUID = '3f2b8c1e-0d4a-4b57-9a65-1c2d3e4f5a6b';
 
-async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 } }) {
+async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 }, saved = [], saveAllocations, closed = [] }) {
   const elements = {};
   const makeEl = () => ({
     style: {}, value: '', textContent: '', innerText: '', innerHTML: '',
@@ -38,7 +40,8 @@ async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 
       { id: 'c-autres', name: 'Autres', color: '#64748B', icon: 'fa-tag' }
     ],
     getBudget: async () => budget,
-    getClosedBudgets: async () => [],
+    getClosedBudgets: async () => closed,
+    addExpense: async e => ({ id: 'new', ...e }),
     getLastClosedBudget: async () => null,
     getExpenses: async () => expenses,
     getUserRules: async () => rules,
@@ -49,21 +52,31 @@ async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 
       return (caisse.balance -= amount);
     },
     getCaisseMovements: async () => [],
+    saveBudget: async b => ({ ...budget, ...b }),
+    saveBudgetAllocations: saveAllocations || (async (id, a) => { saved.push([id, { ...a }]); }),
     updateExpense
   };
+  const charts = {};
+  class Chart {
+    constructor(canvas, config) {
+      this.id = Object.keys(elements).find(k => elements[k] === canvas);
+      charts[this.id] = config;
+    }
+    destroy() { delete charts[this.id]; }
+  }
   const window = {
-    ...dict, NyegaDB, location: { hash: '' },
+    ...dict, ...split, NyegaChartData, Chart, NyegaDB, location: { hash: '' },
     addEventListener() {}, scrollTo() {}
   };
   const context = {
-    window, document, NyegaDB, console: { log() {}, warn() {}, error() {} },
+    window, document, NyegaDB, Chart, console: { log() {}, warn() {}, error() {} },
     localStorage: { clear() {} }, sessionStorage: { clear() {} },
     formatFCFA: n => `${n} FCFA`,
     setTimeout: (fn, ms) => timers.push(ms), clearTimeout() {}
   };
   vm.runInNewContext(fs.readFileSync(path.join(JS_DIR, 'app.js'), 'utf8'), context);
   await listeners.DOMContentLoaded();
-  return { window, document, elements, timers, rules };
+  return { window, document, charts, elements, timers, rules };
 }
 
 const budget = { status: 'active', monthly_amount: 50000, period_start: isoDay(-3), period_end: isoDay(20) };
@@ -118,6 +131,102 @@ const tests = {
     assert.deepStrictEqual(caisse.calls, [[2000, 'livre']]);
     assert.strictEqual(app.elements.homeCaisseBalance.innerText, '10000 FCFA');
     assert.strictEqual(app.elements.modalWithdraw.style.display, 'none');
+  },
+
+  'Répartition : somme toujours égale au budget': async () => {
+    for (const total of [1, 99, 750, 50000, 33333, 1234567]) {
+      const parts = Object.values(split.splitBudget(total, split.DEFAULT_BUDGET_WEIGHTS));
+      assert.strictEqual(parts.reduce((a, b) => a + b, 0), total);
+      assert.ok(parts.every(p => Number.isInteger(p) && p >= 0));
+    }
+    assert.strictEqual(split.splitBudget(50000, split.DEFAULT_BUDGET_WEIGHTS)['Alimentation'], 20000);
+    assert.deepStrictEqual(split.splitBudget(2000, { a: 300, b: 700 }), { a: 600, b: 1400 });
+  },
+
+  'Répartition : modification, mise à l\'échelle, blocage du dépassement, enregistrement': async () => {
+    const saved = [];
+    const b = { ...budget, id: 'b1', category_allocations: { 'Alimentation': 30000, 'Autres': 20000 } };
+    const app = await loadApp({ budget: b, expenses: [], saved });
+    const field = (id, v) => { app.document.getElementById(id).value = v; };
+    const save = () => app.window.handleSaveBudget({ preventDefault() {} });
+    app.window.navigateToScreen('budget', false);
+    field('budgetAmount', '100000');
+    field('budgetStartDate', b.period_start);
+    field('budgetEndDate', b.period_end);
+    app.window.onBudgetAmountChange();
+    app.window.onBudgetSplitInput(1, '50000'); // 60000 + 50000 > 100000
+    await save();
+    assert.strictEqual(saved.length, 0);
+    app.window.onBudgetSplitInput(1, '35000');
+    await save();
+    assert.deepStrictEqual(saved, [['b1', { 'Alimentation': 60000, 'Autres': 35000 }]]);
+  },
+
+  'Accueil : reste et dépassement par catégorie, période active seulement': async () => {
+    const b = { ...budget, category_allocations: { 'Alimentation': 30000, 'Autres': 1000 } };
+    const expenses = [expense('a', 1500, isoDay(0)), expense('b', 9000, isoDay(-40))];
+    const app = await loadApp({ budget: b, expenses });
+    app.window.navigateToScreen('accueil', false);
+    const html = app.elements.homeCategoryBudgets.innerHTML;
+    assert.match(html, /Reste 30000 FCFA/);
+    assert.match(html, /Dépassé de 500 FCFA/);
+  },
+
+  'Répartition non enregistrée : le budget est gardé et le problème signalé': async () => {
+    const app = await loadApp({ budget, expenses: [], saveAllocations: async () => { throw new Error('colonne absente'); } });
+    app.window.navigateToScreen('budget', false);
+    app.document.getElementById('budgetStartDate').value = budget.period_start;
+    app.document.getElementById('budgetEndDate').value = budget.period_end;
+    await app.window.handleSaveBudget({ preventDefault() {} });
+    assert.match(app.elements.nyegaToast.textContent, /mais pas la répartition/);
+  },
+
+  'Une dépense est retirée de sa catégorie et du budget total': async () => {
+    const b = { ...budget, category_allocations: { 'Alimentation': 30000, 'Autres': 20000 } };
+    const app = await loadApp({ budget: b, expenses: [] });
+    const field = (id, v) => { app.document.getElementById(id).value = v; };
+    field('expenseAmount', '1500');
+    field('expenseDescription', 'riz');
+    field('expenseDate', isoDay(0));
+    field('expensePaymentMethod', 'Espèces');
+    app.window.onDescriptionInputChange();
+    await app.window.handleCreateExpense({ preventDefault() {} });
+    const toast = app.elements.nyegaToast.textContent;
+    assert.match(toast, /Alimentation : reste 28500 FCFA/);
+    assert.match(toast, /Budget total : reste 48500 FCFA/);
+    app.window.navigateToScreen('accueil', false);
+    assert.strictEqual(app.elements.homeRemainingAmount.innerText, '48500 FCFA');
+    assert.match(app.elements.homeCategoryBudgets.innerHTML, /Reste 28500 FCFA/);
+    assert.match(app.elements.homeCategoryBudgets.innerHTML, /Reste 20000 FCFA/);
+  },
+
+  'Graphiques : rythme, catégories, jours et périodes': async () => {
+    const b = { ...budget, monthly_amount: 48000, category_allocations: { 'Alimentation': 40000, 'Autres': 8000 } };
+    const expenses = [expense('a', 9000, isoDay(-2)), expense('b', 3000, isoDay(0)), expense('c', 7777, isoDay(-40))];
+    const closed = [
+      { period_end: isoDay(-5), monthly_amount: 50000, closing_leftover: 12000, closing_overspend: 0 },
+      { period_end: isoDay(-35), monthly_amount: 40000, closing_leftover: 0, closing_overspend: 3000 }
+    ];
+    const app = await loadApp({ budget: b, expenses, closed });
+    app.window.navigateToScreen('analyse', false);
+    app.window.navigateToScreen('analyse', false); // un second passage ne doit rien dupliquer
+    const series = (id, i) => [...app.charts[id].data.datasets[i].data];
+    assert.strictEqual(series('chartPace', 0).length, 24); // J-3 à J+20
+    assert.deepStrictEqual(series('chartPace', 0).slice(0, 5), [0, 9000, 9000, 12000, null]);
+    assert.strictEqual(series('chartPace', 1).at(-1), 48000);
+    assert.match(app.elements.chartPaceCaption.textContent, /4000 FCFA de plus/); // 12000 contre 8000
+    assert.deepStrictEqual(series('chartDaily', 0).slice(0, 4), [0, 9000, 0, 3000]);
+    assert.strictEqual(series('chartCategory0', 0)[3], 0);
+    assert.strictEqual(series('chartCategory1', 0)[3], 12000);
+    assert.deepStrictEqual(series('chartPeriods', 0), [40000, 50000]);
+    assert.deepStrictEqual(series('chartPeriods', 1), [43000, 38000]);
+  },
+
+  'Graphiques : « Mes périodes » masqué avec une seule période terminée': async () => {
+    const app = await loadApp({ budget, expenses: [], closed: [{ period_end: isoDay(-5), monthly_amount: 1 }] });
+    app.window.navigateToScreen('analyse', false);
+    assert.strictEqual(app.elements.cardPeriods.style.display, 'none');
+    assert.strictEqual(app.charts.chartPeriods, undefined);
   },
 
   'showToast respecte la durée demandée': async () => {

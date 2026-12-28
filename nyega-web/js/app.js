@@ -19,6 +19,7 @@
     currentFormCategory: null,
     pickerTarget: null, // 'form' ou expenseId pour modification directe en 1 tap
     chartInstance: null,
+    analyticsCharts: [],
     autoCatDebounceTimer: null,
     expensesLoadError: null
   };
@@ -348,8 +349,70 @@
       if (progressBar) progressBar.className = 'ny-progress-bar-fill fill-green';
     }
 
+    renderCategoryBudgets();
     renderRecentExpenses();
     renderCaisseCard();
+  }
+
+  function getCategoryName(categoryId) {
+    return state.categories.find(c => c.id === categoryId)?.name || 'Autres';
+  }
+
+  // Budget, dépensé et reste de chaque catégorie sur la période active, du plus gros budget au plus petit
+  function getCategoryBudgets() {
+    const allocations = state.budget.category_allocations ||
+      window.splitBudget(Math.round(Number(state.budget.monthly_amount) || 0), window.DEFAULT_BUDGET_WEIGHTS);
+
+    const spentByName = {};
+    getAnalyticsScope().expenses.forEach(e => {
+      const name = getCategoryName(e.category_id);
+      spentByName[name] = (spentByName[name] || 0) + Math.round(Number(e.amount) || 0);
+    });
+
+    return [...new Set([...Object.keys(allocations), ...Object.keys(spentByName)])]
+      .map(name => {
+        const allocated = Number(allocations[name]) || 0;
+        const spent = spentByName[name] || 0;
+        return { name, allocated, spent, left: allocated - spent };
+      })
+      .filter(c => c.allocated > 0 || c.spent > 0)
+      .sort((a, b) => b.allocated - a.allocated);
+  }
+
+  function formatLeft(left) {
+    return left < 0 ? 'Dépassé de ' + formatFCFA(-left) : 'Reste ' + formatFCFA(left);
+  }
+
+  // Après une dépense : ce qu'il reste dans sa catégorie et au total (vide si hors période active)
+  function describeRemaining(expense) {
+    const b = state.budget;
+    if (!b || expense.expense_date < b.period_start || expense.expense_date > b.period_end) return '';
+    const budgets = getCategoryBudgets();
+    const cat = budgets.find(c => c.name === getCategoryName(expense.category_id));
+    const totalLeft = Math.round(Number(b.monthly_amount) || 0) - budgets.reduce((s, c) => s + c.spent, 0);
+    return ` ${cat.name} : ${formatLeft(cat.left).toLowerCase().replace('fcfa', 'FCFA')}. Budget total : ${formatLeft(totalLeft).toLowerCase().replace('fcfa', 'FCFA')}.`;
+  }
+
+  function renderCategoryBudgets() {
+    const el = document.getElementById('homeCategoryBudgets');
+    if (!el) return;
+
+    el.innerHTML = getCategoryBudgets().map(({ name, allocated, spent, left }) => {
+      const ratio = allocated > 0 ? spent / allocated : 1;
+      const fill = ratio >= 0.9 ? 'fill-red' : ratio >= 0.75 ? 'fill-orange' : 'fill-green';
+      return `
+        <div class="ny-cat-budget">
+          <div class="ny-cat-budget-row">
+            <strong>${escapeHTML(name)}</strong>
+            <span class="${left < 0 ? 'text-danger font-weight-bold' : ''}">${formatLeft(left)}</span>
+          </div>
+          <div class="ny-cat-budget-track">
+            <div class="ny-progress-bar-fill ${fill}" style="width:${Math.min(100, ratio * 100)}%"></div>
+          </div>
+          <div class="text-muted" style="font-size:11px;">${formatFCFA(spent)} dépensés sur ${formatFCFA(allocated)}</div>
+        </div>
+      `;
+    }).join('');
   }
 
   async function renderCaisseCard() {
@@ -587,7 +650,7 @@
       state.expenses.unshift(newExp);
       state.expensesLoadError = null;
 
-      showToast(`Dépense de ${formatFCFA(amount)} enregistrée (${finalCategoryName}) !`);
+      showToast(`Dépense de ${formatFCFA(amount)} enregistrée.${describeRemaining(newExp)}`, 6000);
 
       // Réinitialisation formulaire uniquement en cas de succès
       document.getElementById('formAddExpense').reset();
@@ -1130,6 +1193,153 @@
     }
 
     renderChart(catMap);
+    renderAnalyticsCharts();
+  }
+
+  const CHART_COLORS = { main: '#002D7A', reference: '#64748B', danger: '#DC2626', grid: '#E2E8F0' };
+
+  function addAnalyticsChart(canvasId, config) {
+    const canvas = document.getElementById(canvasId);
+    if (canvas && window.Chart) state.analyticsCharts.push(new window.Chart(canvas, config));
+  }
+
+  function chartOptions({ legend = false, mini = false } = {}) {
+    const font = { family: 'DM Sans', size: 11 };
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: mini ? false : undefined,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { display: !mini, grid: { display: false }, ticks: { font, maxTicksLimit: 6, maxRotation: 0 } },
+        y: {
+          display: !mini,
+          beginAtZero: true,
+          border: { display: false },
+          grid: { color: CHART_COLORS.grid },
+          ticks: { font, maxTicksLimit: 5, precision: 0, callback: v => new Intl.NumberFormat('fr-FR').format(v) }
+        }
+      },
+      plugins: {
+        legend: { display: legend, position: 'bottom', labels: { usePointStyle: true, pointStyleWidth: 24, font: { family: 'DM Sans', size: 12 } } },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label} : ${formatFCFA(c.raw)}` } }
+      }
+    };
+  }
+
+  function spentLine(data, color = CHART_COLORS.main) {
+    return { label: 'Dépensé', data, borderColor: color, backgroundColor: color, borderWidth: 2, pointStyle: 'line', pointRadius: 0 };
+  }
+
+  function referenceLine(label, data) {
+    return { label, data, borderColor: CHART_COLORS.reference, backgroundColor: CHART_COLORS.reference, borderWidth: 2, borderDash: [5, 4], pointStyle: 'line', pointRadius: 0 };
+  }
+
+  function showCard(id, visible) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = visible ? '' : 'none';
+  }
+
+  function setCaption(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  function renderAnalyticsCharts() {
+    state.analyticsCharts.forEach(c => c.destroy());
+    state.analyticsCharts = [];
+
+    const hasBudget = Boolean(state.budget && !state.expensesLoadError);
+    ['cardPace', 'cardCategoryCharts', 'cardDaily'].forEach(id => showCard(id, hasBudget));
+    if (hasBudget) renderActivePeriodCharts();
+    renderPeriodsChart();
+  }
+
+  function renderActivePeriodCharts() {
+    const data = window.NyegaChartData;
+    const { expenses } = getAnalyticsScope();
+    const days = data.listDays(state.budget.period_start, state.budget.period_end);
+    const labels = days.map(formatDateFr);
+    const today = new Date().toISOString().split('T')[0];
+    // Une dépense datée dans le futur prolonge la courbe jusqu'à sa date
+    const lastDay = expenses.reduce((max, e) => (e.expense_date > max ? e.expense_date : max), today);
+
+    // Mon rythme
+    const totals = data.dailyTotals(expenses, days);
+    const spent = data.cumulative(totals, days, lastDay);
+    const ideal = data.idealPace(Math.round(Number(state.budget.monthly_amount) || 0), days);
+    const lastIndex = spent.reduce((last, v, i) => (v === null ? last : i), -1);
+    const gap = lastIndex < 0 ? 0 : spent[lastIndex] - ideal[lastIndex];
+    setCaption('chartPaceCaption', lastIndex < 0 ? "Ta période n'a pas encore commencé."
+      : gap > 0 ? `Attention : tu as dépensé ${formatFCFA(gap)} de plus que le rythme idéal.`
+      : `Bravo : tu es ${formatFCFA(-gap)} en dessous du rythme idéal.`);
+    addAnalyticsChart('chartPace', {
+      type: 'line',
+      data: { labels, datasets: [spentLine(spent), referenceLine('Rythme idéal', ideal)] },
+      options: chartOptions({ legend: true })
+    });
+
+    // Un graphique par catégorie
+    const grid = document.getElementById('categoryChartsGrid');
+    const budgets = getCategoryBudgets();
+    if (grid) {
+      grid.innerHTML = budgets.map((c, i) => `
+        <div class="ny-mini-chart">
+          <strong style="font-size:13px;">${escapeHTML(c.name)}</strong>
+          <div class="small ${c.left < 0 ? 'text-danger font-weight-bold' : 'text-muted'}">${formatLeft(c.left)}</div>
+          <div class="ny-mini-chart-canvas"><canvas id="chartCategory${i}" role="img" aria-label="${escapeHTML(c.name)} : ${formatFCFA(c.spent)} dépensés sur ${formatFCFA(c.allocated)}"></canvas></div>
+          <div class="text-muted" style="font-size:11px;">${formatFCFA(c.spent)} sur ${formatFCFA(c.allocated)}</div>
+        </div>
+      `).join('');
+    }
+    budgets.forEach((c, i) => {
+      const own = expenses.filter(e => getCategoryName(e.category_id) === c.name);
+      const line = data.cumulative(data.dailyTotals(own, days), days, lastDay);
+      addAnalyticsChart('chartCategory' + i, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            spentLine(line, c.left < 0 ? CHART_COLORS.danger : CHART_COLORS.main),
+            referenceLine('Budget', days.map(() => c.allocated))
+          ]
+        },
+        options: chartOptions({ mini: true })
+      });
+    });
+
+    // Mes jours
+    const max = Math.max(0, ...totals);
+    setCaption('chartDailyCaption', max > 0
+      ? `Ton jour le plus cher : ${labels[totals.indexOf(max)]}, avec ${formatFCFA(max)}.`
+      : 'Aucune dépense sur cette période.');
+    addAnalyticsChart('chartDaily', {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Dépensé', data: totals, backgroundColor: CHART_COLORS.main, borderRadius: 4, maxBarThickness: 24 }] },
+      options: chartOptions()
+    });
+  }
+
+  // Mes périodes : affiché à partir de deux périodes terminées
+  function renderPeriodsChart() {
+    const closed = (state.closedBudgets || []).slice(0, 5).reverse();
+    showCard('cardPeriods', closed.length >= 2);
+    if (closed.length < 2) return;
+
+    const respected = closed.filter(b => !(Number(b.closing_overspend) > 0)).length;
+    setCaption('chartPeriodsCaption', `Budget respecté sur ${respected} de tes ${closed.length} dernières périodes terminées.`);
+    const bar = (label, data, color) => ({ label, data, pointStyle: 'rect', backgroundColor: color, borderRadius: 4, maxBarThickness: 24 });
+    addAnalyticsChart('chartPeriods', {
+      type: 'bar',
+      data: {
+        labels: closed.map(b => formatDateFr(b.period_end)),
+        datasets: [
+          bar('Budget', closed.map(b => Math.round(Number(b.monthly_amount) || 0)), '#94A3B8'),
+          bar('Dépensé', closed.map(window.NyegaChartData.closedBudgetSpent), CHART_COLORS.main)
+        ]
+      },
+      options: chartOptions({ legend: true })
+    });
   }
 
   function renderChart(catMap) {
@@ -1189,6 +1399,60 @@
   // ==========================================================
   // ÉCRAN 6 : CONFIGURATION DU BUDGET (FCFA)
   // ==========================================================
+  function getBudgetFormAmount() {
+    return Math.max(0, Math.round(Number(document.getElementById('budgetAmount')?.value) || 0));
+  }
+
+  function renderBudgetSplit() {
+    const list = document.getElementById('budgetSplitList');
+    if (!list) return;
+    list.innerHTML = state.categories.map((c, i) => `
+      <div class="ny-split-row">
+        <label for="budgetSplit${i}">${escapeHTML(c.name)}</label>
+        <input type="number" step="1" min="0" inputmode="numeric" id="budgetSplit${i}" class="ny-form-control"
+          value="${state.budgetSplit[c.name] || 0}" oninput="onBudgetSplitInput(${i}, this.value)">
+      </div>
+    `).join('');
+    renderBudgetSplitStatus();
+  }
+
+  // Montant non réparti (négatif si la répartition dépasse le budget)
+  function getUnassignedBudget() {
+    return getBudgetFormAmount() - Object.values(state.budgetSplit).reduce((s, v) => s + v, 0);
+  }
+
+  function renderBudgetSplitStatus() {
+    const el = document.getElementById('budgetSplitStatus');
+    if (!el) return;
+    const rest = getUnassignedBudget();
+    el.className = 'small font-weight-bold mt-2 ' + (rest < 0 ? 'text-danger' : rest > 0 ? 'text-muted' : 'text-success');
+    el.textContent = rest < 0 ? `Tu dépasses ton budget de ${formatFCFA(-rest)}`
+      : rest > 0 ? `Reste à répartir : ${formatFCFA(rest)}`
+      : 'Tout ton budget est réparti';
+  }
+
+  function loadBudgetSplit(budget) {
+    const saved = budget?.category_allocations;
+    const source = saved || window.splitBudget(getBudgetFormAmount(), window.DEFAULT_BUDGET_WEIGHTS);
+    state.budgetSplit = {};
+    state.categories.forEach(c => { state.budgetSplit[c.name] = Number(source[c.name]) || 0; });
+    state.budgetSplitWeights = saved ? { ...state.budgetSplit } : window.DEFAULT_BUDGET_WEIGHTS;
+    renderBudgetSplit();
+  }
+
+  // Changer le montant total garde les mêmes proportions
+  function onBudgetAmountChange() {
+    const split = window.splitBudget(getBudgetFormAmount(), state.budgetSplitWeights);
+    state.categories.forEach(c => { state.budgetSplit[c.name] = split[c.name] || 0; });
+    renderBudgetSplit();
+  }
+
+  function onBudgetSplitInput(index, value) {
+    state.budgetSplit[state.categories[index].name] = Math.max(0, Math.round(Number(value) || 0));
+    state.budgetSplitWeights = { ...state.budgetSplit };
+    renderBudgetSplitStatus();
+  }
+
   async function initBudgetForm() {
     const bAmt = document.getElementById('budgetAmount');
     const bStart = document.getElementById('budgetStartDate');
@@ -1198,7 +1462,8 @@
 
     const hasActiveBudget = !!(state.budget && state.budget.status === 'active');
 
-    if (!state.lastClosedBudget && NyegaDB.isLive()) {
+    // Déjà chargé au démarrage : une nouvelle requête effacerait une saisie en cours à son retour
+    if (!state.closedBudgets && NyegaDB.isLive()) {
       try {
         state.lastClosedBudget = await NyegaDB.getLastClosedBudget();
       } catch (e) {}
@@ -1215,6 +1480,8 @@
         bAmt.value = state.lastClosedBudget.monthly_amount;
       }
     }
+
+    loadBudgetSplit(state.budget || state.lastClosedBudget);
 
     if (bStart) {
       if (state.budget && state.budget.period_start) {
@@ -1266,6 +1533,7 @@
     const bStartHelp = document.getElementById('budgetStartDateHelp');
 
     if (bAmt) bAmt.value = state.lastClosedBudget.monthly_amount;
+    loadBudgetSplit(state.lastClosedBudget);
     if (bStart) {
       bStart.value = nextStartStr;
       bStart.disabled = false;
@@ -1307,6 +1575,12 @@
       return;
     }
 
+    if (getUnassignedBudget() < 0) {
+      showToast(`Ta répartition dépasse ton budget de ${formatFCFA(-getUnassignedBudget())}.`, 5000);
+      return;
+    }
+    const allocations = { ...state.budgetSplit };
+
     const btn = document.getElementById('btnSaveBudget');
     setBtnLoading(btn, true);
 
@@ -1318,7 +1592,14 @@
       });
 
       state.budget = updated;
-      showToast(`Budget enregistré : ${formatFCFA(amount)} !`);
+      try {
+        await NyegaDB.saveBudgetAllocations(updated.id, allocations);
+        state.budget = { ...updated, category_allocations: allocations };
+        showToast(`Budget enregistré : ${formatFCFA(amount)} !`);
+      } catch (err) {
+        console.error('Erreur enregistrement répartition:', err);
+        showToast('Budget enregistré, mais pas la répartition par catégorie. Réessaie.', 6000);
+      }
       renderDashboard();
       initBudgetForm();
 
@@ -1626,6 +1907,8 @@
   window.exportCaisseCSV = exportCaisseCSV;
   window.handleDeleteAccount = handleDeleteAccount;
   window.renderCaisseCard = renderCaisseCard;
+  window.onBudgetAmountChange = onBudgetAmountChange;
+  window.onBudgetSplitInput = onBudgetSplitInput;
   window.openWithdrawModal = openWithdrawModal;
   window.closeWithdrawModal = closeWithdrawModal;
   window.handleWithdraw = handleWithdraw;
