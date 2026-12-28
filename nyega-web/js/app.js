@@ -348,8 +348,47 @@
       if (progressBar) progressBar.className = 'ny-progress-bar-fill fill-green';
     }
 
+    renderCategoryBudgets();
     renderRecentExpenses();
     renderCaisseCard();
+  }
+
+  function renderCategoryBudgets() {
+    const el = document.getElementById('homeCategoryBudgets');
+    if (!el) return;
+
+    const allocations = state.budget.category_allocations ||
+      window.splitBudget(Math.round(Number(state.budget.monthly_amount) || 0), window.DEFAULT_BUDGET_WEIGHTS);
+
+    const spentByName = {};
+    getAnalyticsScope().expenses.forEach(e => {
+      const name = state.categories.find(c => c.id === e.category_id)?.name || 'Autres';
+      spentByName[name] = (spentByName[name] || 0) + Math.round(Number(e.amount) || 0);
+    });
+
+    const names = [...new Set([...Object.keys(allocations), ...Object.keys(spentByName)])]
+      .filter(name => allocations[name] > 0 || spentByName[name] > 0)
+      .sort((a, b) => (allocations[b] || 0) - (allocations[a] || 0));
+
+    el.innerHTML = names.map(name => {
+      const allocated = Number(allocations[name]) || 0;
+      const spent = spentByName[name] || 0;
+      const left = allocated - spent;
+      const ratio = allocated > 0 ? spent / allocated : 1;
+      const fill = ratio >= 0.9 ? 'fill-red' : ratio >= 0.75 ? 'fill-orange' : 'fill-green';
+      return `
+        <div class="ny-cat-budget">
+          <div class="ny-cat-budget-row">
+            <strong>${escapeHTML(name)}</strong>
+            <span class="${left < 0 ? 'text-danger font-weight-bold' : ''}">${left < 0 ? 'Dépassé de ' + formatFCFA(-left) : 'Reste ' + formatFCFA(left)}</span>
+          </div>
+          <div class="ny-cat-budget-track">
+            <div class="ny-progress-bar-fill ${fill}" style="width:${Math.min(100, ratio * 100)}%"></div>
+          </div>
+          <div class="text-muted" style="font-size:11px;">${formatFCFA(spent)} dépensés sur ${formatFCFA(allocated)}</div>
+        </div>
+      `;
+    }).join('');
   }
 
   async function renderCaisseCard() {
@@ -1189,6 +1228,60 @@
   // ==========================================================
   // ÉCRAN 6 : CONFIGURATION DU BUDGET (FCFA)
   // ==========================================================
+  function getBudgetFormAmount() {
+    return Math.max(0, Math.round(Number(document.getElementById('budgetAmount')?.value) || 0));
+  }
+
+  function renderBudgetSplit() {
+    const list = document.getElementById('budgetSplitList');
+    if (!list) return;
+    list.innerHTML = state.categories.map((c, i) => `
+      <div class="ny-split-row">
+        <label for="budgetSplit${i}">${escapeHTML(c.name)}</label>
+        <input type="number" step="1" min="0" inputmode="numeric" id="budgetSplit${i}" class="ny-form-control"
+          value="${state.budgetSplit[c.name] || 0}" oninput="onBudgetSplitInput(${i}, this.value)">
+      </div>
+    `).join('');
+    renderBudgetSplitStatus();
+  }
+
+  // Montant non réparti (négatif si la répartition dépasse le budget)
+  function getUnassignedBudget() {
+    return getBudgetFormAmount() - Object.values(state.budgetSplit).reduce((s, v) => s + v, 0);
+  }
+
+  function renderBudgetSplitStatus() {
+    const el = document.getElementById('budgetSplitStatus');
+    if (!el) return;
+    const rest = getUnassignedBudget();
+    el.className = 'small font-weight-bold mt-2 ' + (rest < 0 ? 'text-danger' : rest > 0 ? 'text-muted' : 'text-success');
+    el.textContent = rest < 0 ? `Tu dépasses ton budget de ${formatFCFA(-rest)}`
+      : rest > 0 ? `Reste à répartir : ${formatFCFA(rest)}`
+      : 'Tout ton budget est réparti';
+  }
+
+  function loadBudgetSplit(budget) {
+    const saved = budget?.category_allocations;
+    const source = saved || window.splitBudget(getBudgetFormAmount(), window.DEFAULT_BUDGET_WEIGHTS);
+    state.budgetSplit = {};
+    state.categories.forEach(c => { state.budgetSplit[c.name] = Number(source[c.name]) || 0; });
+    state.budgetSplitWeights = saved ? { ...state.budgetSplit } : window.DEFAULT_BUDGET_WEIGHTS;
+    renderBudgetSplit();
+  }
+
+  // Changer le montant total garde les mêmes proportions
+  function onBudgetAmountChange() {
+    const split = window.splitBudget(getBudgetFormAmount(), state.budgetSplitWeights);
+    state.categories.forEach(c => { state.budgetSplit[c.name] = split[c.name] || 0; });
+    renderBudgetSplit();
+  }
+
+  function onBudgetSplitInput(index, value) {
+    state.budgetSplit[state.categories[index].name] = Math.max(0, Math.round(Number(value) || 0));
+    state.budgetSplitWeights = { ...state.budgetSplit };
+    renderBudgetSplitStatus();
+  }
+
   async function initBudgetForm() {
     const bAmt = document.getElementById('budgetAmount');
     const bStart = document.getElementById('budgetStartDate');
@@ -1198,7 +1291,8 @@
 
     const hasActiveBudget = !!(state.budget && state.budget.status === 'active');
 
-    if (!state.lastClosedBudget && NyegaDB.isLive()) {
+    // Déjà chargé au démarrage : une nouvelle requête effacerait une saisie en cours à son retour
+    if (!state.closedBudgets && NyegaDB.isLive()) {
       try {
         state.lastClosedBudget = await NyegaDB.getLastClosedBudget();
       } catch (e) {}
@@ -1215,6 +1309,8 @@
         bAmt.value = state.lastClosedBudget.monthly_amount;
       }
     }
+
+    loadBudgetSplit(state.budget || state.lastClosedBudget);
 
     if (bStart) {
       if (state.budget && state.budget.period_start) {
@@ -1266,6 +1362,7 @@
     const bStartHelp = document.getElementById('budgetStartDateHelp');
 
     if (bAmt) bAmt.value = state.lastClosedBudget.monthly_amount;
+    loadBudgetSplit(state.lastClosedBudget);
     if (bStart) {
       bStart.value = nextStartStr;
       bStart.disabled = false;
@@ -1307,6 +1404,12 @@
       return;
     }
 
+    if (getUnassignedBudget() < 0) {
+      showToast(`Ta répartition dépasse ton budget de ${formatFCFA(-getUnassignedBudget())}.`, 5000);
+      return;
+    }
+    const allocations = { ...state.budgetSplit };
+
     const btn = document.getElementById('btnSaveBudget');
     setBtnLoading(btn, true);
 
@@ -1318,7 +1421,14 @@
       });
 
       state.budget = updated;
-      showToast(`Budget enregistré : ${formatFCFA(amount)} !`);
+      try {
+        await NyegaDB.saveBudgetAllocations(updated.id, allocations);
+        state.budget = { ...updated, category_allocations: allocations };
+        showToast(`Budget enregistré : ${formatFCFA(amount)} !`);
+      } catch (err) {
+        console.error('Erreur enregistrement répartition:', err);
+        showToast('Budget enregistré, mais pas la répartition par catégorie. Réessaie.', 6000);
+      }
       renderDashboard();
       initBudgetForm();
 
@@ -1626,6 +1736,8 @@
   window.exportCaisseCSV = exportCaisseCSV;
   window.handleDeleteAccount = handleDeleteAccount;
   window.renderCaisseCard = renderCaisseCard;
+  window.onBudgetAmountChange = onBudgetAmountChange;
+  window.onBudgetSplitInput = onBudgetSplitInput;
   window.openWithdrawModal = openWithdrawModal;
   window.closeWithdrawModal = closeWithdrawModal;
   window.handleWithdraw = handleWithdraw;

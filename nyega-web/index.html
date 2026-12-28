@@ -142,6 +142,17 @@
             <i class="fa fa-info-circle mr-1 text-primary"></i> Les dépenses d'avant le <strong id="homePeriodStartDateNotice">--</strong> comptent pour ta période précédente.
           </div>
 
+          <!-- Budget par catégorie -->
+          <div class="ny-card mt-3">
+            <div class="ny-card-header d-flex justify-content-between align-items-center mb-2">
+              <h3 class="ny-card-title mb-0" style="font-size: 16px;">
+                <i class="fa fa-pie-chart mr-1" style="color:var(--ny-primary);"></i> Budget par catégorie
+              </h3>
+              <button type="button" class="ny-btn ny-btn-outline ny-btn-sm" onclick="navigateToScreen('budget')">Modifier</button>
+            </div>
+            <div id="homeCategoryBudgets"></div>
+          </div>
+
           <!-- Carte "Ma caisse" (Épargne & Économies) -->
           <div class="ny-card ny-caisse-card mt-3" id="homeCaisseCard" style="border-left: 4px solid var(--ny-primary);">
             <div class="ny-card-header d-flex justify-content-between align-items-center mb-2">
@@ -423,7 +434,7 @@
         <form id="formBudgetSettings" onsubmit="handleSaveBudget(event)">
           <div class="ny-form-group">
             <label for="budgetAmount">Montant du budget mensuel (en FCFA)</label>
-            <input type="number" step="1" min="1" id="budgetAmount" class="ny-form-control font-weight-bold text-primary" style="font-size: 24px;" placeholder="50000" required>
+            <input type="number" step="1" min="1" id="budgetAmount" oninput="onBudgetAmountChange()" class="ny-form-control font-weight-bold text-primary" style="font-size: 24px;" placeholder="50000" required>
             <small class="text-muted">Exemple : 50 000 FCFA pour le mois d'un étudiant à Lomé.</small>
           </div>
 
@@ -441,6 +452,13 @@
                 <input type="date" id="budgetEndDate" class="ny-form-control" required>
               </div>
             </div>
+          </div>
+
+          <div class="ny-form-group">
+            <label class="mb-1">Répartition par catégorie (FCFA)</label>
+            <p class="small text-muted mb-2">NyeGa te propose une répartition. Change les montants comme tu veux.</p>
+            <div id="budgetSplitList"></div>
+            <div id="budgetSplitStatus" class="small font-weight-bold mt-2" role="status"></div>
           </div>
 
           <button type="submit" class="ny-btn ny-btn-primary ny-btn-block" id="btnSaveBudget">
@@ -668,6 +686,7 @@
   <!-- NyeGa App Scripts (incluant dictionnaire local et client Supabase) -->
   <script src="js/config.js"></script>
   <script src="js/local-dictionary.js"></script>
+  <script src="js/budget-split.js"></script>
   <script src="js/supabase-client.js"></script>
   <script src="js/app.js"></script>
 </body>

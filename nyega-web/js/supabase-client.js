@@ -522,6 +522,19 @@
       return budgetData;
     },
 
+    // Enregistrée à part : un échec ici ne doit pas faire perdre le budget lui-même
+    saveBudgetAllocations: async function(budgetId, allocations) {
+      if (!this.isLive()) return;
+      const { data, error } = await client
+        .from('budgets')
+        .update({ category_allocations: allocations })
+        .eq('id', budgetId)
+        .eq('status', 'active')
+        .select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('Budget actif introuvable');
+    },
+
     // Vérifie si l'utilisateur a au moins un budget clôturé (status='closed')
     // Utilisé pour distinguer "budget expiré" de "jamais configuré"
     _checkHasClosedBudget: async function(userId) {

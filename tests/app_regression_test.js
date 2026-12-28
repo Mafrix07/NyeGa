@@ -8,12 +8,13 @@ const vm = require('vm');
 
 const JS_DIR = path.join(__dirname, '../nyega-web/js');
 const dict = require(path.join(JS_DIR, 'local-dictionary.js'));
+const split = require(path.join(JS_DIR, 'budget-split.js'));
 
 const DAY = 86400000;
 const isoDay = offset => new Date(Date.now() + offset * DAY).toISOString().split('T')[0];
 const UUID = '3f2b8c1e-0d4a-4b57-9a65-1c2d3e4f5a6b';
 
-async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 } }) {
+async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 }, saved = [], saveAllocations }) {
   const elements = {};
   const makeEl = () => ({
     style: {}, value: '', textContent: '', innerText: '', innerHTML: '',
@@ -49,10 +50,12 @@ async function loadApp({ budget, expenses, updateExpense, caisse = { balance: 0 
       return (caisse.balance -= amount);
     },
     getCaisseMovements: async () => [],
+    saveBudget: async b => ({ ...budget, ...b }),
+    saveBudgetAllocations: saveAllocations || (async (id, a) => { saved.push([id, { ...a }]); }),
     updateExpense
   };
   const window = {
-    ...dict, NyegaDB, location: { hash: '' },
+    ...dict, ...split, NyegaDB, location: { hash: '' },
     addEventListener() {}, scrollTo() {}
   };
   const context = {
@@ -118,6 +121,54 @@ const tests = {
     assert.deepStrictEqual(caisse.calls, [[2000, 'livre']]);
     assert.strictEqual(app.elements.homeCaisseBalance.innerText, '10000 FCFA');
     assert.strictEqual(app.elements.modalWithdraw.style.display, 'none');
+  },
+
+  'Répartition : somme toujours égale au budget': async () => {
+    for (const total of [1, 99, 750, 50000, 33333, 1234567]) {
+      const parts = Object.values(split.splitBudget(total, split.DEFAULT_BUDGET_WEIGHTS));
+      assert.strictEqual(parts.reduce((a, b) => a + b, 0), total);
+      assert.ok(parts.every(p => Number.isInteger(p) && p >= 0));
+    }
+    assert.strictEqual(split.splitBudget(50000, split.DEFAULT_BUDGET_WEIGHTS)['Alimentation'], 20000);
+    assert.deepStrictEqual(split.splitBudget(2000, { a: 300, b: 700 }), { a: 600, b: 1400 });
+  },
+
+  'Répartition : modification, mise à l\'échelle, blocage du dépassement, enregistrement': async () => {
+    const saved = [];
+    const b = { ...budget, id: 'b1', category_allocations: { 'Alimentation': 30000, 'Autres': 20000 } };
+    const app = await loadApp({ budget: b, expenses: [], saved });
+    const field = (id, v) => { app.document.getElementById(id).value = v; };
+    const save = () => app.window.handleSaveBudget({ preventDefault() {} });
+    app.window.navigateToScreen('budget', false);
+    field('budgetAmount', '100000');
+    field('budgetStartDate', b.period_start);
+    field('budgetEndDate', b.period_end);
+    app.window.onBudgetAmountChange();
+    app.window.onBudgetSplitInput(1, '50000'); // 60000 + 50000 > 100000
+    await save();
+    assert.strictEqual(saved.length, 0);
+    app.window.onBudgetSplitInput(1, '35000');
+    await save();
+    assert.deepStrictEqual(saved, [['b1', { 'Alimentation': 60000, 'Autres': 35000 }]]);
+  },
+
+  'Accueil : reste et dépassement par catégorie, période active seulement': async () => {
+    const b = { ...budget, category_allocations: { 'Alimentation': 30000, 'Autres': 1000 } };
+    const expenses = [expense('a', 1500, isoDay(0)), expense('b', 9000, isoDay(-40))];
+    const app = await loadApp({ budget: b, expenses });
+    app.window.navigateToScreen('accueil', false);
+    const html = app.elements.homeCategoryBudgets.innerHTML;
+    assert.match(html, /Reste 30000 FCFA/);
+    assert.match(html, /Dépassé de 500 FCFA/);
+  },
+
+  'Répartition non enregistrée : le budget est gardé et le problème signalé': async () => {
+    const app = await loadApp({ budget, expenses: [], saveAllocations: async () => { throw new Error('colonne absente'); } });
+    app.window.navigateToScreen('budget', false);
+    app.document.getElementById('budgetStartDate').value = budget.period_start;
+    app.document.getElementById('budgetEndDate').value = budget.period_end;
+    await app.window.handleSaveBudget({ preventDefault() {} });
+    assert.match(app.elements.nyegaToast.textContent, /mais pas la répartition/);
   },
 
   'showToast respecte la durée demandée': async () => {
