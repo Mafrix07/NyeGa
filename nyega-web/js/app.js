@@ -1209,6 +1209,7 @@
       responsive: true,
       maintainAspectRatio: false,
       animation: mini ? false : undefined,
+      layout: { padding: mini ? 5 : 0 },
       interaction: { mode: 'index', intersect: false },
       scales: {
         x: { display: !mini, grid: { display: false }, ticks: { font, maxTicksLimit: 6, maxRotation: 0 } },
@@ -1227,8 +1228,17 @@
     };
   }
 
+  // Courbe du dépensé, terminée par un point : elle reste visible dès le premier jour
   function spentLine(data, color = CHART_COLORS.main) {
-    return { label: 'Dépensé', data, borderColor: color, backgroundColor: color, borderWidth: 2, pointStyle: 'line', pointRadius: 0 };
+    const last = data.reduce((acc, v, i) => (v === null ? acc : i), 0);
+    return {
+      label: 'Dépensé', data, borderColor: color, borderWidth: 2,
+      backgroundColor: color + '1F', fill: 'origin',
+      pointStyle: ctx => (ctx.dataIndex === last ? 'circle' : 'line'),
+      pointRadius: ctx => (ctx.dataIndex === last ? 4 : 0),
+      pointBackgroundColor: color,
+      clip: false
+    };
   }
 
   function referenceLine(label, data) {
@@ -1260,6 +1270,8 @@
     const { expenses } = getAnalyticsScope();
     const days = data.listDays(state.budget.period_start, state.budget.period_end);
     const labels = days.map(formatDateFr);
+    // Les courbes partent de 0 avant le premier jour
+    const lineLabels = ['Début', ...labels];
     const today = new Date().toISOString().split('T')[0];
     // Une dépense datée dans le futur prolonge la courbe jusqu'à sa date
     const lastDay = expenses.reduce((max, e) => (e.expense_date > max ? e.expense_date : max), today);
@@ -1275,7 +1287,7 @@
       : `Bravo : tu es ${formatFCFA(-gap)} en dessous du rythme idéal.`);
     addAnalyticsChart('chartPace', {
       type: 'line',
-      data: { labels, datasets: [spentLine(spent), referenceLine('Rythme idéal', ideal)] },
+      data: { labels: lineLabels, datasets: [spentLine([0, ...spent]), referenceLine('Rythme idéal', [0, ...ideal])] },
       options: chartOptions({ legend: true })
     });
 
@@ -1298,10 +1310,10 @@
       addAnalyticsChart('chartCategory' + i, {
         type: 'line',
         data: {
-          labels,
+          labels: lineLabels,
           datasets: [
-            spentLine(line, c.left < 0 ? CHART_COLORS.danger : CHART_COLORS.main),
-            referenceLine('Budget', days.map(() => c.allocated))
+            spentLine([0, ...line], c.left < 0 ? CHART_COLORS.danger : CHART_COLORS.main),
+            referenceLine('Budget', lineLabels.map(() => c.allocated))
           ]
         },
         options: chartOptions({ mini: true })

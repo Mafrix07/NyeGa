@@ -211,15 +211,27 @@ const tests = {
     app.window.navigateToScreen('analyse', false);
     app.window.navigateToScreen('analyse', false); // un second passage ne doit rien dupliquer
     const series = (id, i) => [...app.charts[id].data.datasets[i].data];
-    assert.strictEqual(series('chartPace', 0).length, 24); // J-3 à J+20
-    assert.deepStrictEqual(series('chartPace', 0).slice(0, 5), [0, 9000, 9000, 12000, null]);
+    assert.strictEqual(series('chartPace', 0).length, 25); // départ à 0, puis J-3 à J+20
+    assert.deepStrictEqual(series('chartPace', 0).slice(0, 6), [0, 0, 9000, 9000, 12000, null]);
     assert.strictEqual(series('chartPace', 1).at(-1), 48000);
     assert.match(app.elements.chartPaceCaption.textContent, /4000 FCFA de plus/); // 12000 contre 8000
     assert.deepStrictEqual(series('chartDaily', 0).slice(0, 4), [0, 9000, 0, 3000]);
-    assert.strictEqual(series('chartCategory0', 0)[3], 0);
-    assert.strictEqual(series('chartCategory1', 0)[3], 12000);
+    assert.strictEqual(series('chartCategory0', 0)[4], 0);
+    assert.strictEqual(series('chartCategory1', 0)[4], 12000);
     assert.deepStrictEqual(series('chartPeriods', 0), [40000, 50000]);
     assert.deepStrictEqual(series('chartPeriods', 1), [43000, 38000]);
+  },
+
+  'Graphiques : courbe visible dès le premier jour de la période': async () => {
+    const b = { ...budget, period_start: isoDay(0), category_allocations: { 'Autres': 50000 } };
+    const app = await loadApp({ budget: b, expenses: [expense('a', 3000, isoDay(0))] });
+    app.window.navigateToScreen('analyse', false);
+    for (const id of ['chartPace', 'chartCategory0']) {
+      const line = app.charts[id].data.datasets[0];
+      assert.deepStrictEqual([...line.data].slice(0, 3), [0, 3000, null]);
+      assert.strictEqual(line.pointRadius({ dataIndex: 1 }), 4);
+      assert.strictEqual(line.pointRadius({ dataIndex: 0 }), 0);
+    }
   },
 
   'Graphiques : « Mes périodes » masqué avec une seule période terminée': async () => {
