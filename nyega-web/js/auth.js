@@ -15,7 +15,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   try {
     const session = await NyegaDB.getSession();
     if (session && session.user) {
-      window.location.href = 'index.html';
+      window.location.href = './';
       return;
     }
   } catch (e) {
@@ -141,7 +141,7 @@ async function handleLogin(event) {
     const data = await NyegaDB.signIn(email, password);
     showAlert('Connexion réussie ! Redirection en cours...', 'success');
     setTimeout(() => {
-      window.location.href = 'index.html';
+      window.location.href = './';
     }, 600);
   } catch (err) {
     console.error('Erreur de connexion:', err);
@@ -242,7 +242,7 @@ async function handleUpdateNewPassword(event) {
     await NyegaDB.updateUserPassword(newPassword);
     showAlert('Votre mot de passe a été mis à jour avec succès ! Redirection...', 'success');
     setTimeout(() => {
-      window.location.href = 'index.html';
+      window.location.href = './';
     }, 800);
   } catch (err) {
     showAlert('Erreur lors de la mise à jour : ' + (err.message || 'Veuillez refaire une demande de réinitialisation.'), 'danger');
@@ -303,7 +303,7 @@ async function handleSaveInitialBudget(event) {
 
     showAlert(`Budget de ${formatFCFA(amount)} configuré avec succès ! Redirection...`, 'success');
     setTimeout(() => {
-      window.location.href = 'index.html';
+      window.location.href = './';
     }, 600);
   } catch (err) {
     showAlert('Erreur lors de la sauvegarde du budget : ' + (err.message || err), 'danger');

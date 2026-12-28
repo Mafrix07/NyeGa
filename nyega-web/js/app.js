@@ -116,7 +116,7 @@
     }
 
     if (!state.user) {
-      window.location.href = 'auth.html';
+      window.location.href = 'connexion.html';
       return;
     }
 
@@ -1346,7 +1346,7 @@
         localStorage.clear();
         sessionStorage.clear();
       } catch (e) {}
-      window.location.href = 'auth.html';
+      window.location.href = 'connexion.html';
     }
   }
 
@@ -1596,7 +1596,7 @@
       showToast('Suppression de vos données en cours...');
       await NyegaDB.deleteAccount();
       alert('Votre compte et l\'intégralité de vos données ont été définitivement supprimés.');
-      window.location.href = 'auth.html';
+      window.location.href = 'connexion.html';
     } catch (err) {
       showToast(err.message || 'Suppression impossible, réessaie');
     }

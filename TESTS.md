@@ -21,7 +21,7 @@ Ce document détaille les scénarios de tests manuels pour valider les fonctionn
      - `supabase/schema.sql`
      - `supabase/migrations/20260930_categorize_rules.sql`
      - `supabase/migrations/20260930_rate_limits.sql`
-   - Renseignez l'URL et l'Anon Key Supabase dans `nyega-web/js/config.js` ou via le bouton **"⚙️ Paramètres Supabase"** sur l'écran de connexion (`auth.html`).
+   - Renseignez l'URL et l'Anon Key Supabase dans `nyega-web/js/config.js` ou via le bouton **"⚙️ Paramètres Supabase"** sur l'écran de connexion (`connexion.html`).
 
 ---
 
@@ -80,7 +80,7 @@ Garantir que même en cas de panne de l'IA, de dépassement de quota (429), de c
 Valider que la sécurité au niveau des lignes (**Row Level Security**) est 100% étanche entre deux étudiants : aucune fuite de dépenses, de budget, de règles de catégorisation ou de quota.
 
 ### Étape 2.1 : Configuration du Compte Étudiant A
-1. Rendez-vous sur `auth.html` > Onglet **Inscription**.
+1. Rendez-vous sur `connexion.html` > Onglet **Inscription**.
 2. Créez le compte :
    - **Nom :** `Koffi Mensah`
    - **Email :** `koffi.a@univ-lome.tg`
@@ -96,7 +96,7 @@ Valider que la sécurité au niveau des lignes (**Row Level Security**) est 100%
 7. Cliquez sur l'icône de déconnexion dans l'en-tête.
 
 ### Étape 2.2 : Configuration du Compte Étudiant B
-1. Sur `auth.html` > Onglet **Inscription**, créez le second compte :
+1. Sur `connexion.html` > Onglet **Inscription**, créez le second compte :
    - **Nom :** `Afiwa Tossou`
    - **Email :** `afiwa.b@univ-lome.tg`
    - **Mot de passe :** `Password123!`
@@ -183,7 +183,7 @@ Valider que la correction d'une catégorie par l'étudiant :
 Valider qu'à la création d'un compte, **aucun budget arbitraire de 50 000 FCFA n'est imposé silencieusement**, et qu'un écran dédié permet à l'étudiant de renseigner son véritable budget.
 
 ### Étape 4.1 : Flux d'inscription
-1. Rendez-vous sur `auth.html` > **Inscription**.
+1. Rendez-vous sur `connexion.html` > **Inscription**.
 2. Remplissez le formulaire avec un nouvel email (ex: `nouveau.etudiant@univ.tg`).
 3. Cliquez sur **"Créer mon compte NyeGa"**.
 4. **Résultat attendu :**

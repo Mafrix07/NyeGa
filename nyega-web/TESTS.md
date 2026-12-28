@@ -100,5 +100,5 @@ $$;
 | **C-12** | **Résumé des périodes terminées** | Écran Historique | Bloc récapitulatif affichant pour chaque cycle clos : dates, budget alloué, dépensé et badge solde (+ reste / - dépassement). |
 | **C-13** | **Notice d'antériorité accueil** | Accueil avec budget actif | Phrase discrète visible : *"Les dépenses d'avant le [date de début] comptent pour ta période précédente."*. |
 | **C-14** | **Neutralisation injection CSV (CWE-1236)** | Libellé dépense ou note débutant par `=`, `+`, `-`, `@` | Cellule neutralisée avec apostrophe de protection `'` dans l'export `nyega_depenses_*.csv` et `nyega_caisse_*.csv`. |
-| **C-15** | **Suppression de compte stricte (Loi 2019-014)** | Clic "Supprimer mon compte" et mot-clé "SUPPRIMER" | Appel RPC `delete_user_account`. Si échec : message d'erreur, pas de déconnexion. Si succès : `signOut()`, purge `localStorage` et redirection `auth.html`. |
+| **C-15** | **Suppression de compte stricte (Loi 2019-014)** | Clic "Supprimer mon compte" et mot-clé "SUPPRIMER" | Appel RPC `delete_user_account`. Si échec : message d'erreur, pas de déconnexion. Si succès : `signOut()`, purge `localStorage` et redirection `connexion.html`. |
 

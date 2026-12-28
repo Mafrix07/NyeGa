@@ -50,7 +50,7 @@ Avant tout déploiement sur domaine de production (ex. `https://nyega.tg` ou `ht
 
 - [ ] **8. URL de redirection Supabase Auth**
   - Dans la console Supabase (Authentication > URL Configuration) :
-    - Remplacer `localhost` par le domaine réel de production `https://nyega.tg/nyega-web/auth.html`.
+    - Remplacer `localhost` par le domaine réel de production `https://nyega.tg/connexion`.
     - Définir les Redirect URLs autorisées pour la récupération de mot de passe (`#reset-password`).
 
 - [ ] **9. Certificat SSL/TLS**
