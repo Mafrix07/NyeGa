@@ -116,7 +116,7 @@
     }
 
     if (!state.user) {
-      window.location.href = 'auth.html';
+      window.location.href = 'connexion.html';
       return;
     }
 
@@ -359,12 +359,15 @@
     const errorEl = document.getElementById('homeCaisseError');
     if (!balanceEl || !listEl) return;
 
+    const withdrawBtn = document.getElementById('btnOpenWithdraw');
     if (errorEl) errorEl.style.display = 'none';
     if (emptyEl) emptyEl.style.display = 'none';
 
     try {
       const balance = await NyegaDB.getCaisseBalance();
+      state.caisseBalance = balance;
       balanceEl.innerText = formatFCFA(balance);
+      if (withdrawBtn) withdrawBtn.style.display = balance > 0 ? '' : 'none';
 
       const movements = await NyegaDB.getCaisseMovements();
       if (!movements || movements.length === 0) {
@@ -376,9 +379,9 @@
           const amt = Number(m.amount) || 0;
           const isPositive = amt > 0;
           const amtClass = isPositive ? 'text-success' : 'text-danger';
-          const sign = isPositive ? '+' : '';
+          const sign = isPositive ? '+' : '-';
           const dateStr = m.created_at ? formatDateFr(m.created_at.split('T')[0]) : '';
-          const noteStr = escapeHTML(m.note || (m.type === 'leftover' ? 'Économies période terminée' : 'Mouvement de caisse'));
+          const noteStr = escapeHTML(m.note || (m.type === 'leftover' ? 'Économies période terminée' : m.type === 'withdrawal' ? 'Retrait' : 'Mouvement de caisse'));
           return `
             <div class="d-flex justify-content-between align-items-center py-2 border-bottom" style="font-size:13px;">
               <div>
@@ -395,6 +398,7 @@
     } catch (err) {
       console.warn('Erreur rendu caisse:', err.message);
       balanceEl.innerText = '-- FCFA';
+      if (withdrawBtn) withdrawBtn.style.display = 'none';
       listEl.innerHTML = '';
       if (emptyEl) emptyEl.style.display = 'none';
       if (errorEl) {
@@ -402,6 +406,46 @@
         errorEl.innerText = 'Caisse indisponible, réessaie';
       }
     }
+  }
+
+  function openWithdrawModal() {
+    document.getElementById('formWithdraw').reset();
+    document.getElementById('withdrawBalance').textContent = formatFCFA(state.caisseBalance);
+    document.getElementById('modalWithdraw').style.display = 'flex';
+    document.getElementById('withdrawAmount').focus();
+  }
+
+  function closeWithdrawModal() {
+    document.getElementById('modalWithdraw').style.display = 'none';
+  }
+
+  async function handleWithdraw(event) {
+    event.preventDefault();
+    const amount = Number(document.getElementById('withdrawAmount').value);
+    const note = document.getElementById('withdrawNote').value.trim();
+
+    if (!Number.isInteger(amount) || amount <= 0) {
+      showToast('Saisis un montant valide en FCFA.');
+      return;
+    }
+    if (amount > state.caisseBalance) {
+      showToast('Ton solde est insuffisant pour ce retrait.');
+      return;
+    }
+
+    const btn = document.getElementById('btnWithdrawSubmit');
+    setBtnLoading(btn, true);
+    try {
+      const balance = await NyegaDB.withdrawFromCaisse(amount, note);
+      closeWithdrawModal();
+      showToast(`Retrait de ${formatFCFA(amount)} enregistré. Nouveau solde : ${formatFCFA(balance)}.`, 5000);
+    } catch (err) {
+      showToast(err.message, 5000);
+    } finally {
+      setBtnLoading(btn, false);
+    }
+    await renderCaisseCard();
+    document.getElementById('withdrawBalance').textContent = formatFCFA(state.caisseBalance);
   }
 
   function renderRecentExpenses() {
@@ -645,12 +689,17 @@
         showToast(`Règle mémorisée : "${keyword}" → ${categoryName}`);
       }
 
-    } else if (typeof target === 'string' && target.startsWith('exp-')) {
-      // Modification directe d'une dépense existante depuis l'historique
+    } else if (target) {
+      // Modification directe d'une dépense existante (target = UUID de la dépense)
       const exp = state.expenses.find(e => e.id === target);
       if (exp) {
+        try {
+          await NyegaDB.updateExpense(exp.id, { ...exp, category_id: categoryId });
+        } catch (err) {
+          showToast('Erreur : ' + err.message);
+          return;
+        }
         exp.category_id = categoryId;
-        await NyegaDB.updateExpense(exp.id, exp);
 
         // Mémorisation de la règle
         if (exp.description) {
@@ -967,10 +1016,33 @@
   // ==========================================================
   // ÉCRAN 5 : ANALYSE (EN FCFA)
   // ==========================================================
-  function renderAnalytics() {
-    const totalSpent = state.expenses.reduce((s, e) => s + Math.round(parseFloat(e.amount || 0)), 0);
+  // Dépenses de la période du budget actif, et nombre de jours écoulés dans cette période.
+  // Sans budget actif : toutes les dépenses, depuis la plus ancienne.
+  function getAnalyticsScope() {
+    const today = new Date().toISOString().split('T')[0];
+    const start = state.budget?.period_start;
+    const end = state.budget?.period_end;
+    const expenses = state.expenses.filter(e =>
+      (!start || e.expense_date >= start) && (!end || e.expense_date <= end));
 
-    const daysElapsed = Math.max(1, new Date().getDate());
+    const firstDay = start || expenses.reduce((min, e) => (e.expense_date < min ? e.expense_date : min), today);
+    const lastDay = end && end < today ? end : today;
+    // Dates 'AAAA-MM-JJ' interprétées en UTC : l'écart est un nombre entier de jours
+    const daysElapsed = Math.max(1, (new Date(lastDay) - new Date(firstDay)) / 86400000 + 1);
+
+    const label = start && end
+      ? `Période du ${formatDateFr(start)} au ${formatDateFr(end)}`
+      : 'Toutes les dépenses';
+    return { expenses, daysElapsed, label };
+  }
+
+  function renderAnalytics() {
+    const { expenses, daysElapsed, label } = getAnalyticsScope();
+    const elPeriod = document.getElementById('analyticsPeriodLabel');
+    if (elPeriod) elPeriod.textContent = label;
+
+    const totalSpent = expenses.reduce((s, e) => s + Math.round(parseFloat(e.amount || 0)), 0);
+
     const avgPerDay = totalSpent > 0 ? Math.round(totalSpent / daysElapsed) : 0;
     const elAvg = document.getElementById('statsAvgPerDay');
     if (elAvg) elAvg.innerText = formatFCFA(avgPerDay);
@@ -981,7 +1053,7 @@
     });
 
     let maxExpense = 0;
-    state.expenses.forEach(e => {
+    expenses.forEach(e => {
       const amt = Math.round(parseFloat(e.amount || 0));
       if (amt > maxExpense) maxExpense = amt;
       if (catMap[e.category_id]) {
@@ -1274,18 +1346,21 @@
         localStorage.clear();
         sessionStorage.clear();
       } catch (e) {}
-      window.location.href = 'auth.html';
+      window.location.href = 'connexion.html';
     }
   }
 
-  function showToast(msg) {
+  let toastTimer = null;
+
+  function showToast(msg, duration = 3200) {
     const toast = document.getElementById('nyegaToast');
     if (!toast) return;
     toast.textContent = msg;
     toast.style.display = 'block';
-    setTimeout(() => {
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
       toast.style.display = 'none';
-    }, 3200);
+    }, duration);
   }
 
   function setBtnLoading(btn, isLoading) {
@@ -1521,7 +1596,7 @@
       showToast('Suppression de vos données en cours...');
       await NyegaDB.deleteAccount();
       alert('Votre compte et l\'intégralité de vos données ont été définitivement supprimés.');
-      window.location.href = 'auth.html';
+      window.location.href = 'connexion.html';
     } catch (err) {
       showToast(err.message || 'Suppression impossible, réessaie');
     }
@@ -1551,6 +1626,9 @@
   window.exportCaisseCSV = exportCaisseCSV;
   window.handleDeleteAccount = handleDeleteAccount;
   window.renderCaisseCard = renderCaisseCard;
+  window.openWithdrawModal = openWithdrawModal;
+  window.closeWithdrawModal = closeWithdrawModal;
+  window.handleWithdraw = handleWithdraw;
   window.renderHistoryClosedBudgets = renderHistoryClosedBudgets;
 
 })(window);

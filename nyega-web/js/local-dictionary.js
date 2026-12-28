@@ -100,6 +100,14 @@
   }
 
   /**
+   * Vrai si le mot-clé normalisé apparaît en mots entiers (pluriel toléré).
+   * Évite que "riz" corresponde à "horizon" ou "eau" à "cadeau".
+   */
+  function containsKeyword(cleanText, cleanKw) {
+    return new RegExp(`(^| )${cleanKw}[sx]?( |$)`).test(cleanText);
+  }
+
+  /**
    * Résolution locale en 2 étapes :
    * 1. Mémoire utilisateur (category_rules)
    * 2. Dictionnaire de mots-clés togolais
@@ -118,8 +126,7 @@
         const cleanRuleKw = normalizeText(rule.keyword);
         if (!cleanRuleKw) continue;
 
-        // Match exact de sous-chaîne ou de mot
-        if (cleanDesc === cleanRuleKw || cleanDesc.includes(cleanRuleKw)) {
+        if (containsKeyword(cleanDesc, cleanRuleKw)) {
           return {
             category: rule.category_name,
             matchedKeyword: rule.keyword,
@@ -137,7 +144,7 @@
         const cleanKw = normalizeText(kw);
         // Si mot composé (ex: "resto u", "pass internet")
         if (cleanKw.includes(' ')) {
-          if (cleanDesc.includes(cleanKw)) {
+          if (containsKeyword(cleanDesc, cleanKw)) {
             return {
               category,
               matchedKeyword: kw,

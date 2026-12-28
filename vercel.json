@@ -1,4 +1,47 @@
 {
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "nyega-web",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/auth",
+      "destination": "/connexion",
+      "permanent": false
+    },
+    {
+      "source": "/auth.html",
+      "destination": "/connexion",
+      "permanent": false
+    },
+    {
+      "source": "/nyega-web/auth",
+      "destination": "/connexion",
+      "permanent": false
+    },
+    {
+      "source": "/nyega-web/auth.html",
+      "destination": "/connexion",
+      "permanent": false
+    },
+    {
+      "source": "/nyega-web/index.html",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/nyega-web/",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/nyega-web/:path*",
+      "destination": "/:path*",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

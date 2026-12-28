@@ -68,7 +68,7 @@ Couleurs extraites du logo officiel NyeGa ([`Logos/Logo_SANS_FOND.png`](file:///
 NyeGa/
 ├── nyega-web/                                 # Application web autonome
 │   ├── index.html                             # Écrans 2 à 6 avec catégorisation auto
-│   ├── auth.html                              # Écran 1 (Connexion avec Logo officiel)
+│   ├── connexion.html                              # Écran 1 (Connexion avec Logo officiel)
 │   ├── css/
 │   │   ├── nyega-theme.css                    # Design tokens sémantiques centralisés
 │   │   ├── nyega-app.css                      # Styles responsive & popover 1-tap
@@ -83,7 +83,7 @@ NyeGa/
 │   │   ├── jquery.min.js                      # Librairies VaultEdge
 │   │   └── bootstrap.min.js
 │   ├── fonts/                                 # Polices FontAwesome
-│   ├── img/logo/                              # Logo officiel (utilisé sur auth.html uniquement)
+│   ├── img/logo/                              # Logo officiel (utilisé sur connexion.html uniquement)
 │   └── package.json                           # Script npm start
 ├── supabase/
 │   ├── functions/

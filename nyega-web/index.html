@@ -28,7 +28,7 @@
 <body class="ny-app-shell">
 
   <!-- ==========================================================
-       HEADER (Aucun logo image ici - Réservé à auth.html)
+       HEADER (Aucun logo image ici - Réservé à connexion.html)
        ========================================================== -->
   <header class="ny-header">
     <div class="ny-header-inner">
@@ -155,6 +155,9 @@
               <div class="h3 font-weight-bold mb-0" id="homeCaisseBalance" style="color:var(--ny-primary);">
                 -- FCFA
               </div>
+              <button type="button" id="btnOpenWithdraw" class="ny-btn ny-btn-outline ny-btn-sm mt-2" style="display:none;" onclick="openWithdrawModal()">
+                <i class="fa fa-minus-circle mr-1"></i> Retirer
+              </button>
             </div>
             <div>
               <div class="small text-muted font-weight-bold mb-2">Derniers mouvements</div>
@@ -347,6 +350,7 @@
       <div class="ny-card">
         <div class="ny-card-header">
           <h2 class="ny-card-title"><i class="fa fa-pie-chart"></i> Répartition par Catégorie</h2>
+          <small class="text-muted" id="analyticsPeriodLabel"></small>
         </div>
 
         <div class="ny-analytics-grid">
@@ -527,6 +531,33 @@
   <!-- ==========================================================
        MODALE DE MODIFICATION D'UNE DÉPENSE
        ========================================================== -->
+  <div id="modalWithdraw" class="ny-modal-backdrop" style="display:none;" onclick="if(event.target===this)closeWithdrawModal()">
+    <div class="ny-modal-box">
+      <div class="ny-modal-handle"></div>
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="m-0 font-weight-bold" style="color:var(--ny-primary);"><i class="fa fa-archive"></i> Retirer de ma caisse</h4>
+        <button type="button" class="close" aria-label="Fermer" onclick="closeWithdrawModal()">&times;</button>
+      </div>
+      <form id="formWithdraw" onsubmit="handleWithdraw(event)">
+        <p class="small text-muted">Solde disponible : <strong id="withdrawBalance">-- FCFA</strong></p>
+        <div class="ny-form-group">
+          <label for="withdrawAmount">Montant (FCFA)</label>
+          <input type="number" step="1" min="1" inputmode="numeric" id="withdrawAmount" class="ny-form-control font-weight-bold" required>
+        </div>
+        <div class="ny-form-group">
+          <label for="withdrawNote">Motif (facultatif)</label>
+          <input type="text" id="withdrawNote" class="ny-form-control" maxlength="200" placeholder="Ex : achat d'un livre">
+        </div>
+        <div class="d-flex justify-content-end mt-4" style="gap:10px;">
+          <button type="button" class="ny-btn ny-btn-outline ny-btn-sm" onclick="closeWithdrawModal()">Annuler</button>
+          <button type="submit" id="btnWithdrawSubmit" class="ny-btn ny-btn-primary ny-btn-sm">
+            <span class="spinner-border spinner-border-sm d-none"></span> <span class="btn-text">Retirer</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="modalEditExpense" class="ny-modal-backdrop" style="display:none;" onclick="if(event.target===this)closeEditModal()">
     <div class="ny-modal-box">
       <div class="ny-modal-handle"></div>
